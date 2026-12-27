@@ -1,0 +1,143 @@
+<!DOCTYPE html>
+<html lang="pl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Dziennik ciśnienia</title>
+<meta name="claude:search" content="Prototyp dziennika ciśnienia tętniczego po polsku. Można wpisać wynik, dołączyć zdjęcie ciśnieniomierza, przejrzeć historię, wykres i średnie oraz zapisać plik CSV. Układ na telefon.">
+<style>
+:root{--bg:#f3f5fb;--card:#fff;--ink:#151a2d;--mut:#697089;--line:#e4e7f1;--acc:#4453d6;--acc2:#7a4fd0;--field:#f5f6fc;--on:#fff;--s:#d63d5c;--d:#2f6fd0;--p:#a87008;--sh:0 6px 24px rgba(30,40,100,.08)}
+@media (prefers-color-scheme:dark){:root{--bg:#0e1020;--card:#181b30;--ink:#eceefa;--mut:#9aa0bd;--line:#2a2e4a;--acc:#8e9bff;--acc2:#b594ff;--field:#11142a;--on:#10122a;--s:#ff8aa0;--d:#86b4ff;--p:#efc15c;--sh:none}}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.45 system-ui,-apple-system,sans-serif}
+main{max-width:480px;margin:auto;padding:16px 16px 110px}
+header{background:linear-gradient(135deg,#4453d6,#7a4fd0);color:#fff;border-radius:24px;padding:20px;margin-bottom:14px}
+h1{font-size:15px;margin:0;font-weight:600;opacity:.85}.big{font-size:46px;font-weight:750;letter-spacing:-1px;margin-top:8px;font-variant-numeric:tabular-nums}.big small{font-size:15px;font-weight:500;letter-spacing:0;margin-left:6px}
+.m{color:var(--mut);font-size:13px}header .m{color:#fff;opacity:.85}
+nav{position:fixed;left:50%;transform:translateX(-50%);bottom:12px;width:calc(100% - 24px);max-width:456px;display:flex;gap:6px;padding:6px;background:var(--card);border:1px solid var(--line);border-radius:22px;box-shadow:0 8px 30px rgba(10,15,50,.18);z-index:2}
+nav button{flex:1;border:0;background:none;color:var(--mut);font-size:12px;padding:6px}nav button span{display:block;font-size:20px;line-height:1.3}
+button{font:inherit;border:1px solid var(--line);background:var(--card);color:var(--ink);border-radius:16px;padding:12px;cursor:pointer}
+button.a{background:linear-gradient(135deg,var(--acc),var(--acc2));border:0;color:var(--on);font-weight:650}
+button:focus-visible,input:focus-visible,.photo:focus-within{outline:3px solid var(--acc);outline-offset:2px}
+.c{background:var(--card);border-radius:20px;padding:16px;margin-bottom:12px;box-shadow:var(--sh)}
+label{display:block;font-size:13px;color:var(--mut);margin-bottom:12px}
+input{display:block;width:100%;font:inherit;color:var(--ink);background:var(--field);border:1px solid var(--line);border-radius:12px;padding:11px;margin-top:4px}
+.photo{display:flex;align-items:center;justify-content:center;gap:8px;border:2px dashed var(--line);border-radius:16px;padding:18px;color:var(--acc);font-size:15px;font-weight:600;cursor:pointer;position:relative}
+.photo input{position:absolute;inset:0;opacity:0;cursor:pointer;margin:0}
+.row{display:flex;gap:10px}.row>*{flex:1;min-width:0}
+.num label{text-align:center;border-top:4px solid var(--s);background:var(--field);border-radius:14px;padding:8px 4px}.num label:nth-child(2){border-color:var(--d)}.num label:nth-child(3){border-color:var(--p)}
+.num input{font-size:32px;font-weight:700;text-align:center;border:0;background:none;padding:2px}.num input::placeholder{color:var(--mut);opacity:.35}
+img{max-width:100%;border-radius:14px;display:block;margin:0 0 12px}
+.v{font-size:28px;font-weight:750;font-variant-numeric:tabular-nums}.del{border:0;background:none;color:var(--mut);font-size:13px;padding:8px 0 0}
+svg{width:100%;height:auto;display:block;margin-bottom:8px}[hidden]{display:none!important}
+</style>
+</head>
+<body>
+<main>
+<header><h1>❤ Dziennik ciśnienia</h1><div class="big" id="lastv">– / –</div><div class="m" id="lasti">Dodaj pierwszy pomiar</div></header>
+<nav><button data-t="add" class="a"><span>＋</span>Dodaj</button><button data-t="hist"><span>☰</span>Historia</button><button data-t="chart"><span>📈</span>Wykres</button></nav>
+
+<section id="add">
+<form class="c" id="f" novalidate>
+<label class="photo">📷 Zrób zdjęcie ciśnieniomierza<input type="file" id="photo" accept="image/*" capture="environment"></label>
+<img id="prev" alt="Podgląd zdjęcia" hidden>
+<div class="m" style="margin-bottom:10px">W prototypie przepisz liczby ze zdjęcia. Automatyczny odczyt to kolejny etap.</div>
+<div class="row num">
+<label>Skurczowe<input id="sys" inputmode="numeric" placeholder="120"></label>
+<label>Rozkurczowe<input id="dia" inputmode="numeric" placeholder="80"></label>
+<label>Puls<input id="pul" inputmode="numeric" placeholder="70"></label>
+</div>
+<label>Data i godzina (puste = teraz)<input type="datetime-local" id="when"></label>
+<label>Notatka<input id="note" maxlength="120" placeholder="np. po odpoczynku"></label>
+<button class="a" style="width:100%">Zapisz pomiar</button>
+<p id="msg" role="status" style="margin:10px 0 0"></p>
+</form>
+</section>
+
+<section id="hist" hidden>
+<div id="list"></div>
+<button id="csv" style="width:100%" hidden>Zapisz CSV dla lekarza</button>
+<p id="csvmsg" class="m" role="status"></p>
+</section>
+
+<section id="chart" hidden>
+<div class="c row" id="avg"></div>
+<div class="c"><div id="plot"></div><div class="m"><span style="color:var(--s)">● skurczowe</span> &nbsp;<span style="color:var(--d)">● rozkurczowe</span> &nbsp;<span style="color:var(--p)">● puls</span></div></div>
+</section>
+
+<button id="demo" style="width:100%">Wczytaj przykładowe dane</button>
+<p class="m" style="text-align:center">Prototyp. Dane zostają w tym telefonie. Aplikacja nie ocenia wyników.</p>
+</main>
+<script>
+const $=id=>document.getElementById(id),KEY='cisnienie-v1';
+let data=[],photo=null,sample=false;
+try{data=JSON.parse(localStorage.getItem(KEY))||[]}catch(e){}
+function store(){if(sample)return true;try{localStorage.setItem(KEY,JSON.stringify(data));return true}catch(e){return false}}
+function el(tag,text,cls){const e=document.createElement(tag);if(text!=null)e.textContent=text;if(cls)e.className=cls;return e}
+const fmt=t=>new Date(t).toLocaleString('pl-PL',{dateStyle:'short',timeStyle:'short'});
+
+function tab(t){for(const s of ['add','hist','chart'])$(s).hidden=s!==t;
+document.querySelectorAll('nav button').forEach(b=>b.className=b.dataset.t===t?'a':'');render()}
+document.querySelectorAll('nav button').forEach(b=>b.onclick=()=>tab(b.dataset.t));
+
+$('photo').onchange=e=>{const file=e.target.files[0];photo=null;$('prev').hidden=true;if(!file)return;
+const url=URL.createObjectURL(file),i=new Image();
+i.onload=()=>{const k=Math.min(1,600/Math.max(i.width,i.height)),c=document.createElement('canvas');c.width=i.width*k;c.height=i.height*k;
+c.getContext('2d').drawImage(i,0,0,c.width,c.height);photo=c.toDataURL('image/jpeg',.7);$('prev').src=photo;$('prev').hidden=false;URL.revokeObjectURL(url)};
+i.onerror=()=>{$('msg').textContent='Nie udało się otworzyć zdjęcia.'};i.src=url};
+
+$('f').onsubmit=e=>{e.preventDefault();
+const s=+$('sys').value,d=+$('dia').value,p=+$('pul').value,int=(v,a,b)=>Number.isInteger(v)&&v>=a&&v<=b;
+if(!int(s,50,260)||!int(d,30,180)||!int(p,30,220)||s<=d){$('msg').textContent='Sprawdź liczby: skurczowe 50–260 (większe niż rozkurczowe), rozkurczowe 30–180, puls 30–220.';return}
+if(sample){sample=false;try{data=JSON.parse(localStorage.getItem(KEY))||[]}catch(x){data=[]}}
+const rec={t:$('when').value?new Date($('when').value).getTime():Date.now(),s,d,p,n:$('note').value.trim(),img:photo};
+data.push(rec);let ok=store();
+if(!ok&&rec.img){rec.img=null;ok=store();$('msg').textContent=ok?'Zapisano bez zdjęcia: brak miejsca.':'Nie udało się zapisać na stałe.'}
+else $('msg').textContent=ok?'Zapisano.':'Nie udało się zapisać na stałe.';
+e.target.reset();photo=null;$('prev').hidden=true;render()};
+
+function render(){
+data.sort((a,b)=>a.t-b.t);
+const L=$('list');L.textContent='';
+if(sample)L.append(el('p','PRZYKŁADOWE DANE (nie są zapisywane)','m'));
+if(!data.length)L.append(el('p','Brak pomiarów. Dodaj pierwszy.','m'));
+[...data].reverse().forEach(r=>{const c=el('div',null,'c');c.append(el('div',r.s+' / '+r.d+' mmHg','v'),el('div','Puls '+r.p+' · '+fmt(r.t),'m'));
+if(r.n)c.append(el('div',r.n));
+if(r.img){const i=el('img');i.src=r.img;i.alt='Zdjęcie pomiaru';i.style.marginTop='8px';c.append(i)}
+const b=el('button','Usuń','del');b.onclick=()=>{if(b.textContent==='Usuń'){b.textContent='Na pewno usunąć?';return}data.splice(data.indexOf(r),1);store();render()};
+c.append(b);L.append(c)});
+$('csv').hidden=!dl||!data.length;
+const z=data[data.length-1];$('lastv').textContent=z?z.s+' / '+z.d:'– / –';if(z)$('lastv').append(el('small','mmHg'));
+$('lasti').textContent=z?(sample?'PRZYKŁAD · ':'Ostatni pomiar · ')+'puls '+z.p+' · '+fmt(z.t):'Dodaj pierwszy pomiar';
+const A=$('avg');A.textContent='';
+for(const days of [7,30]){const x=data.filter(r=>r.t>Date.now()-days*864e5),m=k=>Math.round(x.reduce((a,r)=>a+r[k],0)/x.length),c=el('div');
+c.append(el('div','Średnia '+days+' dni','m'),el('div',x.length?m('s')+' / '+m('d'):'–','v'),el('div',x.length?'puls '+m('p')+' · pomiarów: '+x.length:'brak','m'));A.append(c)}
+plot()}
+
+function plot(){const P=$('plot'),x=data.slice(-30);
+if(!x.length){P.textContent='Wykres pojawi się po dodaniu pomiaru.';return}
+const all=x.flatMap(r=>[r.s,r.d,r.p]),lo=Math.floor((Math.min(...all)-10)/20)*20,hi=Math.ceil((Math.max(...all)+10)/20)*20,
+X=i=>x.length<2?190:36+i*(316/(x.length-1)),Y=v=>200-(v-lo)/(hi-lo)*188;
+let o='<svg viewBox="0 0 360 222" role="img" aria-label="Wykres ostatnich pomiarów">';
+for(let v=lo;v<=hi;v+=20)o+=`<line x1="30" x2="356" y1="${Y(v)}" y2="${Y(v)}" stroke="var(--line)"/><text x="2" y="${Y(v)+4}" font-size="10" fill="var(--mut)">${v}</text>`;
+for(const[k,col]of[['s','s'],['d','d'],['p','p']]){o+=`<polyline fill="none" stroke="var(--${col})" stroke-width="2" points="${x.map((r,i)=>X(i)+','+Y(r[k])).join(' ')}"/>`;
+x.forEach((r,i)=>o+=`<circle cx="${X(i)}" cy="${Y(r[k])}" r="3" fill="var(--${col})"/>`)}
+const day=r=>new Date(r.t).toLocaleDateString('pl-PL',{day:'2-digit',month:'2-digit'});
+o+=`<text x="30" y="218" font-size="10" fill="var(--mut)">${day(x[0])}</text><text x="356" y="218" text-anchor="end" font-size="10" fill="var(--mut)">${day(x[x.length-1])}</text></svg>`;
+P.innerHTML=o}
+
+$('demo').onclick=()=>{if(data.length&&!sample){$('demo').textContent='Masz już własne pomiary';return}
+sample=true;data=Array.from({length:14},(_,i)=>({t:Date.now()-(13-i)*864e5,s:122+(i*7)%15,d:78+(i*5)%9,p:66+(i*3)%11,n:'',img:null}));tab('chart')};
+
+let dl=null;
+if(window.Android)dl={save:async o=>window.Android.saveCsv(o.filename,o.data)};
+$('csv').onclick=async()=>{const q=v=>'"'+String(v).replace(/^[=+\-@]/,"'$&").replace(/"/g,'""')+'"';
+const csv='\ufeffData;Skurczowe;Rozkurczowe;Puls;Notatka\n'+data.map(r=>[q(fmt(r.t)),r.s,r.d,r.p,q(r.n)].join(';')).join('\n');
+try{await dl.save({filename:'cisnienie.csv',data:csv});$('csvmsg').textContent=''}catch(e){$('csvmsg').textContent='Plik nie został zapisany.'}};
+
+const ids=['sys','dia','pul','when','note'];
+window.claude?.hot?.snapshot(()=>Object.fromEntries(ids.map(i=>[i,$(i).value])));
+const start=s=>{for(const i of ids)if(s&&s[i])$(i).value=s[i];render()};
+window.claude?.hot?.ready?window.claude.hot.ready(start):start(window.claude?.hot?.data);
+</script>
+</body>
+</html>
