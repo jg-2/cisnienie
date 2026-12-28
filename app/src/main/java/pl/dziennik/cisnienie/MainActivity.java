@@ -15,7 +15,7 @@ import java.io.OutputStream;
 import java.nio.charset.StandardCharsets;
 
 public class MainActivity extends Activity {
-    private static final int PHOTO = 1, CSV = 2;
+    private static final int PHOTO = 1, CSV = 2, PICK = 3;
     private WebView web;
     private ValueCallback<Uri[]> fileCallback;
     private Uri photoUri;
@@ -34,6 +34,15 @@ public class MainActivity extends Activity {
             public boolean onShowFileChooser(WebView v, ValueCallback<Uri[]> cb, FileChooserParams p) {
                 if (fileCallback != null) fileCallback.onReceiveValue(null);
                 fileCallback = cb;
+                if (!p.isCaptureEnabled()) {
+                    String[] types = p.getAcceptTypes();
+                    boolean image = types.length > 0 && types[0].startsWith("image");
+                    Intent pick = new Intent(Intent.ACTION_GET_CONTENT);
+                    pick.addCategory(Intent.CATEGORY_OPENABLE);
+                    pick.setType(image ? "image/*" : "*/*");
+                    startActivityForResult(pick, PICK);
+                    return true;
+                }
                 try {
                     ContentValues cv = new ContentValues();
                     cv.put(MediaStore.Images.Media.DISPLAY_NAME, "cisnienie_" + System.currentTimeMillis() + ".jpg");
@@ -69,7 +78,10 @@ public class MainActivity extends Activity {
 
     @Override
     protected void onActivityResult(int req, int res, Intent result) {
-        if (req == PHOTO && fileCallback != null) {
+        if (req == PICK && fileCallback != null) {
+            fileCallback.onReceiveValue(WebChromeClient.FileChooserParams.parseResult(res, result));
+            fileCallback = null;
+        } else if (req == PHOTO && fileCallback != null) {
             if (res == RESULT_OK) {
                 fileCallback.onReceiveValue(new Uri[]{photoUri});
             } else {
