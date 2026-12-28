@@ -51,6 +51,7 @@ svg{width:100%;height:auto;display:block;margin-bottom:8px}[hidden]{display:none
 </div>
 <label>Data i godzina (puste = teraz)<input type="datetime-local" id="when"></label>
 <label>Notatka<input id="note" maxlength="120" placeholder="np. po odpoczynku"></label>
+<button type="button" id="fix" style="width:100%;margin-bottom:8px" hidden>Źle odczytane? Zaznacz ekran ręcznie</button>
 <button class="a" style="width:100%">Zapisz pomiar</button>
 <p id="msg" role="status" style="margin:10px 0 0"></p>
 </form>
@@ -70,10 +71,13 @@ svg{width:100%;height:auto;display:block;margin-bottom:8px}[hidden]{display:none
 </section>
 
 <button id="demo" style="width:100%">Wczytaj przykładowe dane</button>
-<p class="m" style="text-align:center">Dane zostają w tym telefonie. Aplikacja nie ocenia wyników.</p>
+<p class="m" style="text-align:center">Dane zostają w tym telefonie. Odczyt cyfr: bp-tracker © 2026 Chakib Belgaid (MIT). Aplikacja nie ocenia wyników.</p>
 </main>
 <div id="cal" hidden><b id="calt"></b><div class="m" id="calh"></div><canvas id="cv"></canvas>
 <div class="row"><button id="calx" type="button">Pomiń odczyt</button><button id="calok" type="button" class="a"></button></div></div>
+<script src="digitnet.js"></script>
+<script src="digitnet-weights.js"></script>
+<script src="bpocr.js"></script>
 <script src="ocr.js"></script>
 <script>
 const $=id=>document.getElementById(id),KEY='cisnienie-v1';
@@ -95,10 +99,14 @@ function load(e){const file=e.target.files[0];e.target.value='';if(!file)return;
 const url=URL.createObjectURL(file),i=new Image();
 i.onload=()=>{const shrink=max=>{const k=Math.min(1,max/Math.max(i.width,i.height)),c=document.createElement('canvas');c.width=Math.round(i.width*k);c.height=Math.round(i.height*k);c.getContext('2d').drawImage(i,0,0,c.width,c.height);return c};
 full=shrink(1600);photo=shrink(400).toDataURL('image/jpeg',.6);$('prev').src=photo;$('prev').hidden=false;URL.revokeObjectURL(url);
-for(const k of['sys','dia','pul'])$(k).value='';$('msg').textContent='';
-mode='corners';pts=(cfg.corners||[[.2,.25],[.8,.25],[.8,.75],[.2,.75]]).map(([x,y])=>[x*full.width,y*full.height]);
-show('1. Zaznacz ekran','Przeciągnij 4 kółka na rogi wyświetlacza LCD.','Dalej')};
+for(const k of['sys','dia','pul'])$(k).value='';$('msg').textContent='Odczytuję…';setTimeout(()=>{if(!auto())manual()},50)};
 i.onerror=()=>{$('msg').textContent='Nie udało się otworzyć zdjęcia.'};i.src=url}
+function auto(){try{const r=BpOcr.recognize(full.getContext('2d').getImageData(0,0,full.width,full.height));
+if(!r.ok||r.sys<50||r.sys>260||r.dia<30||r.dia>180||r.pulse<30||r.pulse>220)return false;
+$('sys').value=r.sys;$('dia').value=r.dia;$('pul').value=r.pulse;$('msg').textContent='Odczytano automatycznie. Porównaj z ekranem i dopiero zapisz.';$('fix').hidden=false;return true}catch(e){return false}}
+function manual(){$('msg').textContent='';$('fix').hidden=false;
+mode='corners';pts=(cfg.corners||[[.2,.25],[.8,.25],[.8,.75],[.2,.75]]).map(([x,y])=>[x*full.width,y*full.height]);
+show('1. Zaznacz ekran','Przeciągnij 4 kółka na rogi wyświetlacza LCD.','Dalej')}
 $('photo').onchange=$('gallery').onchange=load;
 function show(t,hint,btn){$('calt').textContent=t;$('calh').textContent=hint;$('calok').textContent=btn;$('cal').hidden=false;draw()}
 const COL=['#e0304f','#1f6fe0','#c78500'],NAME=['SYS','DIA','PULS'];
@@ -121,6 +129,7 @@ $('calok').onclick=()=>{if(mode==='corners'){cfg.corners=pts.map(([x,y])=>[x/ful
 if(cfg.boxes)return read();mode='boxes';boxes=[[.2,.08,.65,.32],[.2,.43,.65,.32],[.45,.78,.4,.18]];
 show('2. Zaznacz liczby (jednorazowo)','Przesuń ramki na cyfry. Rozmiar zmieniasz kółkiem w rogu. Zostaw miejsce na 3 cyfry, bez ikon i napisów.','Zapisz i odczytaj')}
 else{cfg.boxes=boxes;saveCfg();read()}};
+$('fix').onclick=manual;
 $('calx').onclick=()=>$('cal').hidden=true;
 function read(){const lim=[[50,260],[30,180],[30,220]];let miss=0;
 ['sys','dia','pul'].forEach((k,i)=>{const v=OCR.readBox(flat,cfg.boxes[i]),ok=/^\d{2,3}$/.test(v)&&+v>=lim[i][0]&&+v<=lim[i][1];$(k).value=ok?v:'';if(!ok)miss++});
@@ -141,7 +150,7 @@ const rec={t:$('when').value?new Date($('when').value).getTime():Date.now(),s,d,
 data.push(rec);let ok=store();
 if(!ok&&rec.img){rec.img=null;ok=store();$('msg').textContent=ok?'Zapisano bez zdjęcia: brak miejsca.':'Nie udało się zapisać na stałe.'}
 else $('msg').textContent=ok?'Zapisano.':'Nie udało się zapisać na stałe.';
-e.target.reset();photo=null;$('prev').hidden=true;render()};
+e.target.reset();photo=null;$('fix').hidden=true;$('prev').hidden=true;render()};
 
 function render(){
 data.sort((a,b)=>a.t-b.t);
